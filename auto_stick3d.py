@@ -33,48 +33,6 @@ def ask_gemini(prompt: str, as_json: bool = False) -> str:
 def clean_tsx(code: str) -> str:
     return re.sub(r"<Stars\b[^>]*/?>", "", code)
 
-def ass_time(sec: float) -> str:
-    h = int(sec // 3600)
-    m = int((sec % 3600) // 60)
-    s = sec % 60
-    return f"{h}:{m:02d}:{s:05.2f}"
-
-def build_ass(words_path: Path, out_ass: Path):
-    raw = json.loads(words_path.read_text(encoding="utf-8"))
-    items = raw if isinstance(raw, list) else raw.get("words", [])
-    header = f"""[Script Info]
-ScriptType: v4.00+
-PlayResX: {W}
-PlayResY: {H}
-
-[V4+ Styles]
-Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Pop,Sans,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,5,2,2,40,40,350,1
-
-[Events]
-Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-"""
-    lines = []
-    i = 0
-    while i < len(items):
-        w1 = items[i]
-        txt = str(w1.get("word") or w1.get("w") or w1.get("text") or "").strip()
-        if not txt or txt.lower() == "undefined":
-            i += 1
-            continue
-        st = float(w1.get("start") if w1.get("start") is not None else w1.get("s", 0))
-        et = float(w1.get("end") if w1.get("end") is not None else w1.get("e", st + 0.3))
-        if i + 1 < len(items) and len(txt) <= 6:
-            w2 = items[i + 1]
-            t2 = str(w2.get("word") or w2.get("w") or w2.get("text") or "").strip()
-            if t2 and t2.lower() != "undefined" and len(t2) <= 7:
-                txt = f"{txt} {t2}"
-                et = float(w2.get("end") if w2.get("end") is not None else w2.get("e", et))
-                i += 1
-        lines.append(f"Dialogue: 0,{ass_time(st)},{ass_time(max(st + 0.08, et))},Pop,,0,0,0,,{txt}")
-        i += 1
-    out_ass.write_text(header + "\n".join(lines), encoding="utf-8")
-
 pkg = next(Path(".").rglob("engine/package.json"))
 eng_dir = pkg.parent.resolve()
 pack_root = eng_dir.parent.resolve()
@@ -144,16 +102,15 @@ extra_tsx = read_opt("src/style/extra.tsx")
 props_tsx = read_opt("src/style/props.tsx")
 root_tsx = read_opt("src/Root.tsx")
 
-scene_desc = "18-scene horizontal 16:9 (1280x720, 30fps)" if is_long else "7-scene fast-cut vertical 9:16 (720x1280, 30fps)"
+scene_desc = "18-scene horizontal 16:9 (1280x720, 30fps, NO captions)" if is_long else "7-scene fast-cut vertical 9:16 (720x1280, 30fps)"
 code_prompt = f"""You are a Remotion + Three.js director working inside this exact codebase.
 Create a complete {scene_desc} video component `CustomVideo` in `src/videos/CustomVideo.tsx` for: "{topic}".
 
-ANTI-REPETITION & TOPIC-FIT RULES:
-- DO NOT copy NvidiaV4's trading floor, CEO office, or throne room unless the topic literally requires them!
-- Design 100% topic-specific 3D environments and color palettes (e.g. garage workshop, desert canyon, bank vault, space/globe, casino table, factory, city street, courtroom, or stage) using Three.js meshes + kit.tsx/extra.tsx/props.tsx!
-- Scene 1 (first 3s): Immediate camera push-in, expressive character pose, and bold 3D prop/sign matching the opening hook.
-- Change setting, color mood, camera path, and character outfit/action on EVERY scene (every 4-5s).
-- Do NOT render overlay subtitle/caption components inside CustomVideo (captions are added in post).
+VISUAL & ANTI-REPETITION RULES:
+- NEVER build a blue trading floor, wooden CEO office, or purple throne room!
+- Build 100% custom Three.js 3D environments and props matching THIS topic (e.g. red Mars planet + rocket/orbiter for space, ocean + ship, desert + pyramid, lab + glowing screens) with distinct background colors per scene!
+- Change camera angle, lighting color, and 3D props every 4-5 seconds.
+- For captions (short only): use the exact property names seen in `public/words.json` below so captions never show "undefined".
 
 Script:
 {script_text}
@@ -161,8 +118,8 @@ Script:
 Word timings (`public/words.json`):
 {words_json[:18000]}
 
-Syntax reference (`src/videos/NvidiaV4.tsx` - copy ONLY syntax/imports, NOT its rooms):
-{nvidia_v4[:9000]}
+Imports & wrapper reference ONLY (`src/videos/NvidiaV4.tsx` top):
+{nvidia_v4[:2500]}
 
 Helpers (`src/style/kit.tsx`):
 {kit_tsx[:5000]}
@@ -181,7 +138,7 @@ Return ONLY valid JSON:
   "custom_video_tsx": "full TypeScript code for src/videos/CustomVideo.tsx exporting CustomVideo",
   "root_tsx": "updated src/Root.tsx registering Composition id='CustomVideo' with width={W} height={H} fps={30} and exact total durationInFrames matching words.json end time * 30"
 }}
-CRITICAL: Use ONLY imports and exact prop signatures from NvidiaV4.tsx, kit.tsx, extra.tsx, props.tsx. NEVER use <Stars> anywhere. Include <Audio src={{staticFile("mix.wav")}} />."""
+CRITICAL: Use ONLY imports and exact prop signatures from kit.tsx, extra.tsx, props.tsx. NEVER use <Stars> anywhere. Include <Audio src={{staticFile("mix.wav")}} />."""
 
 gen = json.loads(ask_gemini(code_prompt, as_json=True))
 custom_path = eng_dir / "src/videos/CustomVideo.tsx"
@@ -199,15 +156,9 @@ for attempt in range(2):
     )
     if res.returncode == 0 and out_mp4.exists():
         tmp_c = out_mp4.with_name("compressed.mp4")
-        ff_cmd = ["ffmpeg", "-y", "-i", str(out_mp4)]
-        if not is_long:
-            ass_file = (pack_root / "captions.ass").resolve()
-            build_ass(pub_dir / "words.json", ass_file)
-            ff_cmd += ["-vf", f"ass={ass_file.as_posix()}"]
-        ff_cmd += ["-c:v", "libx264", "-crf", "27", "-preset", "fast", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(tmp_c)]
-        subprocess.run(ff_cmd, check=True)
+        subprocess.run(["ffmpeg", "-y", "-i", str(out_mp4), "-c:v", "libx264", "-crf", "27", "-preset", "fast", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(tmp_c)], check=True)
         tmp_c.replace(out_mp4)
-        print("SUCCESS: captioned & compressed remotion_video.mp4 ready!")
+        print("SUCCESS: compressed remotion_video.mp4 ready!")
         raise SystemExit(0)
     print(f"Render attempt {attempt+1} failed:\n{res.stderr[-2500:]}")
     if attempt == 0:
