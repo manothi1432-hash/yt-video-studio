@@ -9,6 +9,10 @@ from google import genai
 from google.genai import types
 
 topic = os.environ["TOPIC"].strip()
+vtype = os.environ.get("VIDEO_TYPE", "short").strip().lower()
+is_long = (vtype == "long")
+W, H = (1280, 720) if is_long else (720, 1280)
+
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"]
 
@@ -36,11 +40,15 @@ prep_script = next(pack_root.rglob("prep_voice.py")).resolve()
 pub_dir = eng_dir / "public"
 pub_dir.mkdir(parents=True, exist_ok=True)
 
-script_text = ask_gemini(
-    f'Write a gripping 12-sentence US English YouTube Shorts voiceover script (around 850 to 950 characters total for a 60-second video, spell out ALL numbers in words like "two hundred" with ZERO digits 0-9, ZERO $/% symbols, plain text only) about: "{topic}"'
-).strip().strip('"')
+if is_long:
+    s_prompt = f'Write a gripping 24-sentence US English YouTube documentary script (around 1900 chars, start with a shocking hook in sentence 1, spell out ALL numbers in words with ZERO digits 0-9 or $/% symbols, plain text only) about: "{topic}"'
+else:
+    s_prompt = f'Write a high-retention 7-sentence US English YouTube Shorts script (around 480-550 chars for a tight 35-second Short). RULE 1: Sentence 1 MUST start immediately with a shocking number or twist in the first 6 words—NO "In the year..." slow intros! RULE 2: Spell out ALL numbers in words with ZERO digits 0-9 or $/% symbols, plain text only. Topic: "{topic}"'
+
+script_text = ask_gemini(s_prompt).strip().strip('"')
 if re.search(r"[0-9$%]", script_text):
     script_text = ask_gemini(f"Rewrite spelling out every number and symbol in English words only, no digits:\n{script_text}").strip().strip('"')
+script_text = script_text.rstrip() + " Hit subscribe for more!"
 
 script_file = (pack_root / "custom_script.txt").resolve()
 script_file.write_text(script_text, encoding="utf-8")
@@ -65,11 +73,10 @@ if not tts_ok:
     from gtts import gTTS
     gTTS(text=script_text, lang="en", tld="com").save(str(mp3_raw))
 
-subprocess.run(["ffmpeg", "-y", "-i", str(mp3_raw), "-ar", "16000", "-ac", "1", str(wav_raw)], check=True)
+subprocess.run(["ffmpeg", "-y", "-i", str(mp3_raw), "-af", "atempo=1.12", "-ar", "16000", "-ac", "1", str(wav_raw)], check=True)
 
 prep_res = subprocess.run(["python3", str(prep_script), str(wav_raw), str(script_file)], cwd=str(pack_root))
 if prep_res.returncode != 0 or not (pub_dir / "words.json").exists():
-    print("prep_voice skipped unknown brand words; building exact timing fallback...")
     with wave.open(str(wav_raw), "rb") as wf:
         dur = wf.getnframes() / float(wf.getframerate())
     (pub_dir / "voice.wav").write_bytes(wav_raw.read_bytes())
@@ -95,23 +102,26 @@ extra_tsx = read_opt("src/style/extra.tsx")
 props_tsx = read_opt("src/style/props.tsx")
 root_tsx = read_opt("src/Root.tsx")
 
-code_prompt = f"""You are a Remotion + Three.js developer working inside this exact codebase.
-Create a complete 10-scene (60-second) vertical 9:16 (720x1280, 30fps) video component `CustomVideo` in `src/videos/CustomVideo.tsx` for the topic: "{topic}".
-Alternate different 3D rooms, camera angles, props, and character expressions from NvidiaV4.tsx every 5-6 seconds.
+scene_desc = "18-scene horizontal 16:9 (1280x720, 30fps, NO bottom captions)" if is_long else "7-scene fast-cut vertical 9:16 (720x1280, 30fps, with bold word-synced captions)"
+code_prompt = f"""You are a Remotion + Three.js director working inside this exact codebase.
+Create a complete {scene_desc} video component `CustomVideo` in `src/videos/CustomVideo.tsx` for: "{topic}".
+RETENTION RULES:
+- Scene 1 (first 3 seconds): Immediate camera push-in, shocked character expression, and bold 3D sign/chart prop so viewers never swipe away!
+- Fast cuts every 4-5 seconds: Alternate different 3D rooms (trading floor, CEO office, street, stage, chart room), camera angles, and character poses on EVERY scene!
 
 Script:
 {script_text}
 
 Word timings (`public/words.json`):
-{words_json[:15000]}
+{words_json[:18000]}
 
-Reference working video (`src/videos/NvidiaV4.tsx`):
+Reference (`src/videos/NvidiaV4.tsx`):
 {nvidia_v4[:9000]}
 
 Helpers (`src/style/kit.tsx`):
 {kit_tsx[:5000]}
 
-Extra helpers (`src/style/extra.tsx`):
+Extra (`src/style/extra.tsx`):
 {extra_tsx[:5000]}
 
 Props (`src/style/props.tsx`):
@@ -120,12 +130,12 @@ Props (`src/style/props.tsx`):
 Current `src/Root.tsx`:
 {root_tsx}
 
-Return ONLY valid JSON with two keys:
+Return ONLY valid JSON:
 {{
   "custom_video_tsx": "full TypeScript code for src/videos/CustomVideo.tsx exporting CustomVideo",
-  "root_tsx": "updated src/Root.tsx registering Composition id='CustomVideo' with the exact total durationInFrames matching words.json end time * 30"
+  "root_tsx": "updated src/Root.tsx registering Composition id='CustomVideo' with width={W} height={H} fps={30} and exact total durationInFrames matching words.json end time * 30"
 }}
-CRITICAL: Use ONLY imports and exact prop signatures from NvidiaV4.tsx, kit.tsx, extra.tsx, props.tsx. NEVER use <Stars> anywhere. Never pass undefined props. Include <Audio src={{staticFile("mix.wav")}} />."""
+CRITICAL: Use ONLY imports and exact prop signatures from NvidiaV4.tsx, kit.tsx, extra.tsx, props.tsx. NEVER use <Stars> anywhere. Include <Audio src={{staticFile("mix.wav")}} />."""
 
 gen = json.loads(ask_gemini(code_prompt, as_json=True))
 custom_path = eng_dir / "src/videos/CustomVideo.tsx"
@@ -142,7 +152,10 @@ for attempt in range(2):
         cwd=str(eng_dir), capture_output=True, text=True
     )
     if res.returncode == 0 and out_mp4.exists():
-        print("SUCCESS: remotion_video.mp4 ready!")
+        tmp_c = out_mp4.with_name("compressed.mp4")
+        subprocess.run(["ffmpeg", "-y", "-i", str(out_mp4), "-c:v", "libx264", "-crf", "24", "-preset", "fast", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(tmp_c)], check=True)
+        tmp_c.replace(out_mp4)
+        print("SUCCESS: compressed remotion_video.mp4 ready!")
         raise SystemExit(0)
     print(f"Render attempt {attempt+1} failed:\n{res.stderr[-2500:]}")
     if attempt == 0:
