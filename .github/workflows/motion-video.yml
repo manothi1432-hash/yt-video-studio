@@ -1,0 +1,49 @@
+name: Cream Motion Graphics Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'Enter Topic (e.g. Why 20 Minute Naps Beat 1 Hour Naps)'
+        required: true
+        type: string
+      video_type:
+        description: 'Choose Video Format'
+        required: true
+        default: 'short'
+        type: choice
+        options:
+          - short
+          - long
+
+jobs:
+  build-motion:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install FFmpeg, TTS & Playwright
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -U edge-tts gTTS playwright google-genai
+          playwright install chromium
+
+      - name: Render Cream Motion Video
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TOPIC: ${{ github.event.inputs.topic }}
+          VIDEO_TYPE: ${{ github.event.inputs.video_type }}
+        run: python render_motion.py
+
+      - name: Upload Motion MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: motion_video
+          path: motion_video.mp4
+          
