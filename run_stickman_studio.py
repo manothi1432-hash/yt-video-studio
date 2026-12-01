@@ -103,7 +103,7 @@ class EdgeTTSManager:
             gTTS(text=text, lang="en", tld="us").save(raw_mp3)
 
         subprocess.run(
-            [FFMPEG, "-y", "-i", raw_mp3, "-filter:a", "atempo=1.10", "-ar", "24000", "-ac", "1", output_path],
+            [FFMPEG, "-y", "-i", raw_mp3, "-filter:a", "atempo=1.10", "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", output_path],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
         )
         return output_path
@@ -144,14 +144,15 @@ def main():
         "script": script_text,
         "script_mode": "use_as_is",
         "duration": 180 if IS_LONG else 55,
-        "style": "s1_rsa_whiteboard",
+        "style": "s14_chameleon_adaptive",
         "format": "16:9" if IS_LONG else "9:16",
         "resolution": "720",
         "fps": 24,
         "use_hardware_encoding": False,
         "caption_style": "none" if IS_LONG else "bold_social",
-        "music_volume": 0.18,
-        "sfx_volume": 0.45,
+        "voice_volume": 1.25,
+        "music_volume": 0.15,
+        "sfx_volume": 0.40,
     }
     raw_mp4 = pipeline.generate_video(
         params,
