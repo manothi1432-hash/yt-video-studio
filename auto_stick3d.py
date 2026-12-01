@@ -16,6 +16,7 @@ W, H = (1280, 720) if is_long else (720, 1280)
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"]
 
+
 def ask_gemini(prompt: str, as_json: bool = False) -> str:
     cfg = types.GenerateContentConfig(response_mime_type="application/json") if as_json else None
     last_err = None
@@ -30,8 +31,59 @@ def ask_gemini(prompt: str, as_json: bool = False) -> str:
                 time.sleep(3)
     raise RuntimeError(f"Gemini failed: {last_err}")
 
+
 def clean_tsx(code: str) -> str:
     return re.sub(r"<Stars\b[^>]*/?>", "", code)
+
+
+def fmt_ass_time(sec: float) -> str:
+    sec = max(0.0, sec)
+    h = int(sec // 3600)
+    m = int((sec % 3600) // 60)
+    s = sec % 60
+    return f"{h}:{m:02d}:{s:05.2f}"
+
+
+def build_ass_subtitles(words_json_path: Path, ass_path: Path):
+    raw_items = json.loads(words_json_path.read_text(encoding="utf-8"))
+    words = []
+    for it in raw_items:
+        txt = str(it.get("word") or it.get("text") or "").strip()
+        if txt:
+            words.append({
+                "word": txt,
+                "start": float(it.get("start", 0.0)),
+                "end": float(it.get("end", 0.2)),
+            })
+
+    header = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 720
+PlayResY: 1280
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,54,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,40,40,220,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    lines = [header]
+    for i in range(0, len(words), 3):
+        chunk = words[i:i + 3]
+        for j, w in enumerate(chunk):
+            st = fmt_ass_time(w["start"])
+            en = fmt_ass_time(max(w["end"], w["start"] + 0.08))
+            parts = []
+            for k, cw in enumerate(chunk):
+                safe_w = cw["word"].replace("{", "").replace("}", "")
+                if k == j:
+                    parts.append(r"{\c&H0015CCFA&}" + safe_w + r"{\c&H00FFFFFF&}")
+                else:
+                    parts.append(safe_w)
+            lines.append(f"Dialogue: 0,{st},{en},Default,,0,0,0,,{' '.join(parts)}")
+    ass_path.write_text("\n".join(lines), encoding="utf-8")
+
 
 pkg = next(Path(".").rglob("engine/package.json"))
 eng_dir = pkg.parent.resolve()
@@ -43,7 +95,7 @@ pub_dir.mkdir(parents=True, exist_ok=True)
 if is_long:
     s_prompt = f'Write a gripping 24-sentence US English YouTube documentary script (around 1900 chars, start with a shocking hook in sentence 1, spell out ALL numbers in words with ZERO digits 0-9 or $/% symbols, plain text only) about: "{topic}"'
 else:
-    s_prompt = f'Write a high-retention 7-sentence US English YouTube Shorts script (around 480-550 chars for a tight 35-second Short). RULE 1: Sentence 1 MUST start immediately with a shocking number or twist in the first 6 words—NO "In the year..." slow intros! RULE 2: Spell out ALL numbers in words with ZERO digits 0-9 or $/% symbols, plain text only. Topic: "{topic}"'
+    s_prompt = f'Write a high-retention 11-sentence US English YouTube Shorts script (around 850-950 chars for a tight 55-second Short). RULE 1: Sentence 1 MUST start immediately with a shocking number or twist in the first 6 words—NO "In the year..." slow intros! RULE 2: Spell out ALL numbers in words with ZERO digits 0-9 or $/% symbols, plain text only. Topic: "{topic}"'
 
 script_text = ask_gemini(s_prompt).strip().strip('"')
 if re.search(r"[0-9$%]", script_text):
@@ -91,9 +143,11 @@ mix_wav = pub_dir / "mix.wav"
 if voice_wav.exists() and not mix_wav.exists():
     mix_wav.write_bytes(voice_wav.read_bytes())
 
+
 def read_opt(rel):
     p = eng_dir / rel
     return p.read_text(encoding="utf-8") if p.exists() else ""
+
 
 words_json = read_opt("public/words.json")
 nvidia_v4 = read_opt("src/videos/NvidiaV4.tsx")
@@ -102,7 +156,7 @@ extra_tsx = read_opt("src/style/extra.tsx")
 props_tsx = read_opt("src/style/props.tsx")
 root_tsx = read_opt("src/Root.tsx")
 
-scene_desc = "18-scene horizontal 16:9 (1280x720, 30fps, NO captions)" if is_long else "7-scene fast-cut vertical 9:16 (720x1280, 30fps)"
+scene_desc = "18-scene horizontal 16:9 (1280x720, 30fps, NO captions)" if is_long else "11-scene fast-cut vertical 9:16 (720x1280, 30fps, NO captions inside TSX)"
 code_prompt = f"""You are a Remotion + Three.js director working inside this exact codebase.
 Create a complete {scene_desc} video component `CustomVideo` in `src/videos/CustomVideo.tsx` for: "{topic}".
 
@@ -110,7 +164,7 @@ VISUAL & ANTI-REPETITION RULES:
 - NEVER build a blue trading floor, wooden CEO office, or purple throne room!
 - Build 100% custom Three.js 3D environments and props matching THIS topic (e.g. red Mars planet + rocket/orbiter for space, ocean + ship, desert + pyramid, lab + glowing screens) with distinct background colors per scene!
 - Change camera angle, lighting color, and 3D props every 4-5 seconds.
-- For captions (short only): use the exact property names seen in `public/words.json` below so captions never show "undefined".
+- Do NOT render any captions, subtitles, or bottom text inside `CustomVideo.tsx` (captions are burned cleanly in FFmpeg post-processing).
 
 Script:
 {script_text}
@@ -156,7 +210,16 @@ for attempt in range(2):
     )
     if res.returncode == 0 and out_mp4.exists():
         tmp_c = out_mp4.with_name("compressed.mp4")
-        subprocess.run(["ffmpeg", "-y", "-i", str(out_mp4), "-c:v", "libx264", "-crf", "27", "-preset", "fast", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(tmp_c)], check=True)
+        ff_cmd = ["ffmpeg", "-y", "-i", str(out_mp4)]
+        if not is_long:
+            ass_file = out_mp4.with_name("captions.ass")
+            build_ass_subtitles(pub_dir / "words.json", ass_file)
+            ff_cmd += ["-vf", "ass=captions.ass"]
+        ff_cmd += [
+            "-c:v", "libx264", "-crf", "27", "-preset", "fast",
+            "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(tmp_c)
+        ]
+        subprocess.run(ff_cmd, cwd=str(out_mp4.parent), check=True)
         tmp_c.replace(out_mp4)
         print("SUCCESS: compressed remotion_video.mp4 ready!")
         raise SystemExit(0)
@@ -173,3 +236,4 @@ for attempt in range(2):
         (eng_dir / "src/Root.tsx").write_text(fix["root_tsx"], encoding="utf-8")
 
 raise RuntimeError("Remotion render failed after retry")
+            
