@@ -1,0 +1,46 @@
+name: Stickman Studio Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Video Topic"
+        required: true
+        default: "Why Yahoo Refused to Buy Google for One Million"
+      mode:
+        description: "Format (short or long)"
+        required: true
+        default: "short"
+        type: choice
+        options:
+          - short
+          - long
+
+jobs:
+  build-video:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg || true
+          pip install Pillow numpy requests tqdm soundfile edge-tts gTTS imageio-ffmpeg
+
+      - name: Run Stickman Studio
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TOPIC: ${{ github.event.inputs.topic }}
+          MODE: ${{ github.event.inputs.mode }}
+        run: python run_stickman_studio.py
+
+      - name: Upload Video Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stickman-studio-video
+          path: final_stickman_studio.mp4
