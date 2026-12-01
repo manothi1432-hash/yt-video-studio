@@ -157,14 +157,19 @@ props_tsx = read_opt("src/style/props.tsx")
 root_tsx = read_opt("src/Root.tsx")
 
 scene_desc = "18-scene horizontal 16:9 (1280x720, 30fps, NO captions)" if is_long else "11-scene fast-cut vertical 9:16 (720x1280, 30fps, NO captions inside TSX)"
-code_prompt = f"""You are a Remotion + Three.js director working inside this exact codebase.
-Create a complete {scene_desc} video component `CustomVideo` in `src/videos/CustomVideo.tsx` for: "{topic}".
+code_prompt = f"""You are an elite Remotion + Three.js 3D director working inside this exact codebase.
+Create a rich, detailed {scene_desc} video component `CustomVideo` in `src/videos/CustomVideo.tsx` for: "{topic}".
 
-VISUAL & ANTI-REPETITION RULES:
-- NEVER build a blue trading floor, wooden CEO office, or purple throne room!
-- Build 100% custom Three.js 3D environments and props matching THIS topic (e.g. red Mars planet + rocket/orbiter for space, ocean + ship, desert + pyramid, lab + glowing screens) with distinct background colors per scene!
-- Change camera angle, lighting color, and 3D props every 4-5 seconds.
-- Do NOT render any captions, subtitles, or bottom text inside `CustomVideo.tsx` (captions are burned cleanly in FFmpeg post-processing).
+MANDATORY CHARACTER & DETAIL RULES:
+1. **3D CHARACTERS IN EVERY SCENE:** You MUST render expressive animated 3D Stickman / 3D cartoon characters in EVERY scene! Use character components from `kit.tsx` / `extra.tsx` if available, OR build a dedicated reusable `<Character3D />` Three.js `<group>` with sphere head, eyes, glowing tie/hoodie accent, torso, animated waving/pointing/shocked arms, and walking legs (`Math.sin(frame * 0.25)`). Show 2 characters arguing/negotiating or 1 hero reacting with clear body language!
+2. **HIGH VISUAL DETAIL (NO EMPTY SCENES):** Every scene MUST have at least 4 distinct 3D elements:
+   - Ground plane / stage / glowing grid floor + atmospheric fog
+   - Foreground hero character(s) with animated limbs
+   - Topic-specific hero 3D props (e.g., giant glowing 3D servers, rising/crashing 3D bar charts, stacks of gold/cash bars, rockets, laptops, desks, or buildings)
+   - Dramatic colored rim lighting + floating particles (using simple `<mesh>` spheres, NEVER `<Stars>`)
+3. **SMOOTH CAMERA MOVEMENT:** Animate `camera.position` and `camera.lookAt` smoothly inside `useFrame` or via Remotion `interpolate(frame, ...)` in EVERY scene (slow dolly zoom, orbit pan, dramatic low-angle push-in).
+4. **NO REPETITION:** Change scene background color, lighting accent, camera angle, and 3D props every 4-5 seconds.
+5. Do NOT render any captions, subtitles, or bottom text inside `CustomVideo.tsx` (captions are burned cleanly in FFmpeg post-processing).
 
 Script:
 {script_text}
@@ -172,17 +177,17 @@ Script:
 Word timings (`public/words.json`):
 {words_json[:18000]}
 
-Imports & wrapper reference ONLY (`src/videos/NvidiaV4.tsx` top):
-{nvidia_v4[:2500]}
+Imports & wrapper reference (`src/videos/NvidiaV4.tsx` top):
+{nvidia_v4[:3500]}
 
 Helpers (`src/style/kit.tsx`):
-{kit_tsx[:5000]}
+{kit_tsx[:9000]}
 
 Extra (`src/style/extra.tsx`):
-{extra_tsx[:5000]}
+{extra_tsx[:9000]}
 
 Props (`src/style/props.tsx`):
-{props_tsx[:4000]}
+{props_tsx[:6000]}
 
 Current `src/Root.tsx`:
 {root_tsx}
@@ -227,7 +232,7 @@ for attempt in range(2):
     if attempt == 0:
         fix = json.loads(ask_gemini(
             f"Fix the TypeScript/Remotion error in `CustomVideo.tsx` or `Root.tsx` (NEVER use <Stars>):\n{res.stderr[-2500:]}\n\n"
-            f"extra.tsx:\n{extra_tsx[:4000]}\n\n"
+            f"extra.tsx:\n{extra_tsx[:6000]}\n\n"
             f"CustomVideo.tsx:\n{custom_path.read_text()}\n\nRoot.tsx:\n{(eng_dir / 'src/Root.tsx').read_text()}\n\n"
             'Return ONLY JSON: {"custom_video_tsx": "...", "root_tsx": "..."}',
             as_json=True
