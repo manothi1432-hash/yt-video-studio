@@ -20,6 +20,14 @@ with zipfile.ZipFile(ZIP_PATH, "r") as zf:
     zf.extractall(EXTRACT_DIR)
 
 STUDIO_ROOT = next(EXTRACT_DIR.rglob("main.py")).parent.resolve()
+
+# Fix Python 3.11+ 'flush of closed file' bug in encoder.py
+enc_file = STUDIO_ROOT / "src" / "video" / "encoder.py"
+if enc_file.exists():
+    enc_txt = enc_file.read_text(encoding="utf-8")
+    enc_txt = enc_txt.replace("process.stdin.close()", "process.stdin.close(); process.stdin = None")
+    enc_file.write_text(enc_txt, encoding="utf-8")
+
 sys.path.insert(0, str(STUDIO_ROOT / "src"))
 
 from video.pipeline import VideoPipeline  # noqa: E402
