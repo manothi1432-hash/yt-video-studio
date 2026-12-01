@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 FFMPEG = shutil.which("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-TOPIC = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("TOPIC", "Why Nobody Ever Crossed This Ocean")).strip()
+TOPIC = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("TOPIC", "Why Yahoo Refused to Buy Google for One Million")).strip()
 MODE = (sys.argv[2] if len(sys.argv) > 2 else os.environ.get("MODE", "short")).strip().lower()
 
 FPS = 24
@@ -34,16 +34,16 @@ VOICES = [
 
 
 def generate_script(topic, mode):
-    count = "7" if mode == "short" else "22"
-    dur = "35-40 seconds" if mode == "short" else "3-4 minutes"
+    count = "11" if mode == "short" else "22"
+    dur = "55-58 seconds (around 145 words total)" if mode == "short" else "3-4 minutes"
     prompt = f"""Write a viral English 3D stickman explainer script about: "{topic}"
 Target audience: USA. Length: exactly {count} punchy sentences ({dur}).
 Rules:
 1. Sentence 1 MUST be a 3-second shock hook.
-2. Write ALL numbers as spoken words (e.g., "ten thousand" not "10,000").
+2. Write ALL numbers as spoken words (e.g., "one million" not "$1M" or "1,000,000").
 3. Last sentence MUST end with: "Hit subscribe for more!"
 4. For each sentence return:
-   - "text": sentence text
+   - "text": sentence text (10-15 words each for short)
    - "mood": one of ["walking", "explaining", "shocked", "thinking", "excited"]
    - "keyword": 1-3 uppercase punch words
    - "color": hex accent color like "#38bdf8", "#facc15", "#fb7185", "#4ade80", "#a78bfa"
@@ -66,12 +66,16 @@ Return ONLY a valid JSON array. No markdown fences."""
             print(f"{model} failed: {e}")
 
     return [
-        {"text": f"You will not believe the hidden truth behind {topic}.", "mood": "shocked", "keyword": "SHOCKING TRUTH", "color": "#fb7185"},
-        {"text": "Most people walk past this mystery every single day without noticing.", "mood": "walking", "keyword": "HIDDEN MYSTERY", "color": "#38bdf8"},
-        {"text": "Experts studied the numbers for years and found something wild.", "mood": "thinking", "keyword": "WILD DISCOVERY", "color": "#facc15"},
-        {"text": "One simple mistake changed the entire outcome forever.", "mood": "explaining", "keyword": "ONE MISTAKE", "color": "#a78bfa"},
-        {"text": "And once you see the pattern, everything finally makes sense.", "mood": "excited", "keyword": "GAME CHANGER", "color": "#4ade80"},
-        {"text": "That is why this story still shocks researchers today.", "mood": "explaining", "keyword": "STILL SHOCKING", "color": "#38bdf8"},
+        {"text": f"You will not believe the crazy story behind {topic}.", "mood": "shocked", "keyword": "CRAZY STORY", "color": "#fb7185"},
+        {"text": "Back then, almost nobody believed this tiny idea could actually change the world.", "mood": "walking", "keyword": "TINY IDEA", "color": "#38bdf8"},
+        {"text": "Top executives looked at the numbers and laughed it right out of the room.", "mood": "thinking", "keyword": "BIG MISTAKE", "color": "#facc15"},
+        {"text": "They thought the technology was way too simple to make real money.", "mood": "explaining", "keyword": "TOO SIMPLE", "color": "#a78bfa"},
+        {"text": "Even when the price was ridiculously low, they still refused to sign the deal.", "mood": "shocked", "keyword": "REFUSED DEAL", "color": "#fb7185"},
+        {"text": "Within just a few years, that small startup exploded into a massive giant.", "mood": "excited", "keyword": "MASSIVE GIANT", "color": "#4ade80"},
+        {"text": "Suddenly, the company that said no was begging for a second chance.", "mood": "walking", "keyword": "TOO LATE", "color": "#38bdf8"},
+        {"text": "By then, the price had jumped thousands of times higher than before.", "mood": "thinking", "keyword": "BILLIONS LOST", "color": "#facc15"},
+        {"text": "History remembers this as one of the most expensive decisions ever made.", "mood": "explaining", "keyword": "EXPENSIVE LESSON", "color": "#a78bfa"},
+        {"text": "Sometimes the biggest opportunities look like nothing at the very beginning.", "mood": "explaining", "keyword": "STAY READY", "color": "#4ade80"},
         {"text": "Hit subscribe for more!", "mood": "excited", "keyword": "SUBSCRIBE!", "color": "#facc15"},
     ]
 
@@ -116,18 +120,20 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     border: 4px solid #111; border-radius: 14px;
     box-shadow: 6px 6px 0px #111;
     font-size: 30px; font-weight: 900; letter-spacing: 1px;
-    white-space: nowrap; z-index: 10;
+    white-space: nowrap; z-index: 20;
   }
   #sub-box {
-    position: absolute; bottom: 10%; left: 7%; width: 86%;
-    text-align: center; z-index: 10;
+    position: absolute; bottom: 11%; left: 6%; width: 88%;
+    text-align: center; z-index: 20;
   }
   #sub-text {
-    display: inline-block; background: rgba(10,12,18,0.86);
-    color: #fff; padding: 12px 20px; border-radius: 14px;
-    font-size: 26px; font-weight: 800; line-height: 1.3;
-    border: 2px solid rgba(255,255,255,0.18);
+    display: inline-block; background: rgba(10,12,18,0.88);
+    color: #ffffff; padding: 14px 22px; border-radius: 16px;
+    font-size: 28px; font-weight: 900; line-height: 1.35;
+    border: 2px solid rgba(255,255,255,0.22);
+    text-shadow: 2px 2px 0px #000;
   }
+  .hl { color: #facc15; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -210,7 +216,13 @@ scene.add(stickman);
 window.renderState = function(t, progress, camType, mood, keyword, subText, accentHex) {
   document.getElementById('kw-box').innerText = keyword || '';
   document.getElementById('kw-box').style.background = accentHex || '#facc15';
-  if (SHOW_SUB) document.getElementById('sub-text').innerText = subText || '';
+
+  if (SHOW_SUB && subText) {
+    const words = subText.trim().split(/\\s+/);
+    const activeIdx = Math.min(words.length - 1, Math.floor(progress * words.length));
+    const html = words.map((w, idx) => idx === activeIdx ? `<span class="hl">${w}</span>` : w).join(' ');
+    document.getElementById('sub-text').innerHTML = html;
+  }
 
   const col = new THREE.Color(accentHex || '#38bdf8');
   rimLight.color.copy(col);
