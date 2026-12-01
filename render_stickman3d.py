@@ -1,15 +1,17 @@
 import os
 import sys
 import json
-import math
+import wave
 import shutil
 import asyncio
 import subprocess
 import requests
 import edge_tts
+import imageio_ffmpeg
 from gtts import gTTS
 from playwright.sync_api import sync_playwright
 
+FFMPEG = shutil.which("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 TOPIC = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("TOPIC", "Why Nobody Ever Crossed This Ocean")).strip()
 MODE = (sys.argv[2] if len(sys.argv) > 2 else os.environ.get("MODE", "short")).strip().lower()
@@ -93,13 +95,11 @@ def make_tts(text, out_wav):
         gTTS(text=text, lang="en", tld="us").save(raw_mp3)
 
     subprocess.run(
-        ["ffmpeg", "-y", "-i", raw_mp3, "-filter:a", "atempo=1.12", "-ar", "44100", "-ac", "1", out_wav],
+        [FFMPEG, "-y", "-i", raw_mp3, "-filter:a", "atempo=1.12", "-ar", "44100", "-ac", "1", out_wav],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
     )
-    dur = subprocess.check_output(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", out_wav]
-    ).decode().strip()
-    return float(dur)
+    with wave.open(out_wav, "rb") as w:
+        return w.getnframes() / float(w.getframerate())
 
 
 HTML_TEMPLATE = """<!DOCTYPE html>
@@ -148,7 +148,6 @@ renderer.setSize(W, H);
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
-// Lights
 scene.add(new THREE.AmbientLight(0xffffff, 0.55));
 const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
 dirLight.position.set(4, 8, 5);
@@ -158,11 +157,9 @@ const rimLight = new THREE.PointLight(0x38bdf8, 2.2, 20);
 rimLight.position.set(-4, 3, -3);
 scene.add(rimLight);
 
-// Grid Floor
 const grid = new THREE.GridHelper(30, 30, 0x38bdf8, 0x1e293b);
 scene.add(grid);
 
-// Floating 3D Rings in Background
 const rings = [];
 for (let i = 0; i < 4; i++) {
   const rg = new THREE.Mesh(
@@ -174,22 +171,18 @@ for (let i = 0; i < 4; i++) {
   rings.push(rg);
 }
 
-// Build Articulated 3D Stickman
 const stickman = new THREE.Group();
 const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.1 });
 const jointMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2, emissive: 0x0284c7, emissiveIntensity: 0.4 });
 
-// Torso
 const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 1.1, 16), bodyMat);
 torso.position.y = 1.65;
 stickman.add(torso);
 
-// Head
 const headGroup = new THREE.Group();
 headGroup.position.y = 2.52;
 const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 24), bodyMat);
 headGroup.add(head);
-// Glowing Visor Eyes
 const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
 const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), eyeMat);
 eyeL.position.set(-0.11, 0.04, 0.28);
@@ -224,10 +217,10 @@ window.renderState = function(t, progress, camType, mood, keyword, subText, acce
   jointMat.color.copy(col);
   jointMat.emissive.copy(col);
 
-  // Reset pose
   armL.rotation.set(0, 0, 0.15); armR.rotation.set(0, 0, -0.15);
   legL.rotation.set(0, 0, 0); legR.rotation.set(0, 0, 0);
   headGroup.rotation.set(0, 0, 0);
+  torso.rotation.x = 0;
   stickman.position.y = Math.abs(Math.sin(t * 4)) * 0.04;
 
   if (mood === 'walking') {
@@ -257,7 +250,6 @@ window.renderState = function(t, progress, camType, mood, keyword, subText, acce
     rg.material.color.copy(col);
   });
 
-  // 4 Smooth Ease-In-Out Camera Paths
   const e = 0.5 - 0.5 * Math.cos(Math.PI * progress);
   if (camType === 0) {
     camera.position.set(0.8 * Math.sin(e * 0.6), 2.1, 5.2 - 1.4 * e);
@@ -299,7 +291,7 @@ def main():
             f.write(f"file '{os.path.abspath(wf)}'\n")
     full_wav = os.path.join(work_dir, "full.wav")
     subprocess.run(
-        ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", full_wav],
+        [FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", full_wav],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
     )
 
@@ -338,7 +330,7 @@ def main():
 
     out_mp4 = "final_stickman_3d.mp4"
     subprocess.run([
-        "ffmpeg", "-y", "-framerate", str(FPS),
+        FFMPEG, "-y", "-framerate", str(FPS),
         "-i", os.path.join(frames_dir, "frame_%05d.png"),
         "-i", full_wav,
         "-c:v", "libx264", "-preset", "slow", "-crf", "30", "-pix_fmt", "yuv420p",
