@@ -2,6 +2,7 @@ import os
 import re
 import sys
 import wave
+import glob
 import shutil
 import zipfile
 import asyncio
@@ -74,6 +75,9 @@ class GeminiLLM:
 
 
 class EdgeTTSManager:
+    def __init__(self):
+        self.clips = []
+
     def estimate_duration(self, text: str, speed: float = 1.0) -> float:
         words = max(1, len(text.split()))
         return (words / 2.6) / max(0.5, speed)
@@ -106,6 +110,7 @@ class EdgeTTSManager:
             [FFMPEG, "-y", "-i", raw_mp3, "-filter:a", "atempo=1.10", "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", output_path],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
         )
+        self.clips.append(os.path.abspath(output_path))
         return output_path
 
 
@@ -124,6 +129,32 @@ def build_script(llm: GeminiLLM) -> str:
     if "subscribe" not in txt.lower():
         txt = txt.rstrip() + " Hit subscribe for more!"
     return txt
+
+
+def build_guaranteed_voice(tts: EdgeTTSManager) -> str | None:
+    # 1. Prefer Stickman-Studio's own voice_concat.wav if created
+    found = glob.glob("studio_tmp/**/voice_concat.wav", recursive=True)
+    if found and os.path.getsize(found[0]) > 2000:
+        return os.path.abspath(found[0])
+    # 2. Fallback: concatenate all synthesized TTS clips directly
+    valid = [c for c in tts.clips if os.path.exists(c) and os.path.getsize(c) > 1000]
+    if not valid:
+        return None
+    gap_wav = os.path.abspath("studio_tmp/gap_120ms.wav")
+    subprocess.run(
+        [FFMPEG, "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "0.12", "-c:a", "pcm_s16le", gap_wav],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
+    )
+    list_txt = os.path.abspath("studio_tmp/tts_concat.txt")
+    with open(list_txt, "w") as f:
+        for c in valid:
+            f.write(f"file '{c}'\nfile '{gap_wav}'\n")
+    master_wav = os.path.abspath("studio_tmp/master_voice.wav")
+    subprocess.run(
+        [FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", list_txt, "-c", "copy", master_wav],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
+    )
+    return master_wav
 
 
 def main():
@@ -162,15 +193,25 @@ def main():
     if not raw_mp4 or not os.path.exists(raw_mp4):
         raise RuntimeError("Stickman Studio failed to produce video")
 
+    voice_wav = build_guaranteed_voice(tts)
     out_mp4 = "final_stickman_studio.mp4"
-    subprocess.run([
-        FFMPEG, "-y", "-i", raw_mp4,
-        "-c:v", "libx264", "-preset", "slow", "-crf", "29", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", out_mp4,
-    ], check=True)
+    if voice_wav and os.path.exists(voice_wav):
+        print("Attaching guaranteed voiceover:", voice_wav)
+        subprocess.run([
+            FFMPEG, "-y", "-i", raw_mp4, "-i", voice_wav,
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "libx264", "-preset", "slow", "-crf", "29", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", "-shortest", out_mp4,
+        ], check=True)
+    else:
+        subprocess.run([
+            FFMPEG, "-y", "-i", raw_mp4,
+            "-c:v", "libx264", "-preset", "slow", "-crf", "29", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", out_mp4,
+        ], check=True)
     print(f"DONE: {out_mp4} ({os.path.getsize(out_mp4)/(1024*1024):.2f} MB)")
 
 
 if __name__ == "__main__":
     main()
-    
+        
