@@ -277,7 +277,7 @@ def main():
     build_py = kit_root / "scripts" / "build.py"
     raw_out = film_dir / "raw_film.mp4"
     subprocess.run(
-        [sys.executable, str(build_py), str(film_dir), "--out", str(raw_out), "--crf", "28"],
+        [sys.executable, str(build_py), str(film_dir), "--out", str(raw_out), "--crf", "28", "--jobs", "1"],
         check=True,
     )
 
@@ -304,3 +304,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    
