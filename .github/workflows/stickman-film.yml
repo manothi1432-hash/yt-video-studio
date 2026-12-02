@@ -1,0 +1,47 @@
+name: Stickman Film Engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Story / Film Topic"
+        required: true
+        default: "The Stranger Who Walked In From the Rain"
+      mode:
+        description: "Format (short or long)"
+        required: true
+        default: "short"
+        type: choice
+        options:
+          - short
+          - long
+
+jobs:
+  build-film:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg || true
+          pip install requests edge-tts gTTS playwright imageio-ffmpeg numpy scipy soundfile
+          playwright install chromium --with-deps
+
+      - name: Build Stickman Film
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TOPIC: ${{ github.event.inputs.topic }}
+          MODE: ${{ github.event.inputs.mode }}
+        run: python run_stickman_film.py
+
+      - name: Upload Video Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stickman-film-video
+          path: final_stickman_film.mp4
