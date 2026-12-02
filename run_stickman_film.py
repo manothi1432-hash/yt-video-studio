@@ -1,6 +1,7 @@
 import os
 import re
 import sys
+import json
 import wave
 import shutil
 import zipfile
@@ -113,10 +114,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def build_full_film_js(total_dur: float, cuts: list[int]) -> str:
-    t1 = round(total_dur * 0.25, 2)   # Act 1: Rainy Street walk -> 0..t1
-    t2 = round(total_dur * 0.55, 2)   # Act 2: Cafe door open & walk in -> t1..t2
-    t3 = round(total_dur * 0.85, 2)   # Act 3: Room table conversation -> t2..t3
-    # Act 4: Symbolic / Final walk out -> t3..total_dur
+    t1 = round(total_dur * 0.25, 2)
+    t2 = round(total_dur * 0.55, 2)
+    t3 = round(total_dur * 0.85, 2)
     cuts_js = json.dumps(cuts)
     return f"""
 const DUR = {total_dur:.2f};
@@ -145,7 +145,6 @@ FILM = {{
   }},
   draw(t, cam, s, u) {{
     if (t < T1) {{
-      // ACT 1: Rainy Street
       let x = layer('sky', cam, 0.35); streetSky(x, 0.15);
       x = layer('bld', cam, 0.65); streetBuildings(x, 0.15);
       x = layer('gnd', cam); streetGround(x);
@@ -157,7 +156,6 @@ FILM = {{
       const r = layer('rain', cam); drawRain(r, t, 1.0);
       comp([['sky', cam.b[0]], ['bld', cam.b[1]], ['gnd', 0], ['act', 0], ['rain', 0]]);
     }} else if (t < T2) {{
-      // ACT 2: Cafe Entrance
       const open = ease(seg(t, T1+0.4, T1+1.5));
       const ang = open * 2.0;
       let x = layer('out', cam, 0.6); cafeOutside(x); camT(x, cam, 1); cafeRain(x, t);
@@ -177,7 +175,6 @@ FILM = {{
       if (inside) blit(ctx, L.vl, 0);
       blit(ctx, L.hero, 0);
     }} else if (t < T3) {{
-      // ACT 3: Across the Table Conversation in Room
       let x = layer('room', cam); drawRoom(x, true, t);
       const p1 = {{x:650, y:560, s:1.0, face:1, noLegs:true, breath:t*2.1, mouth:talk(t,T2,T3), brow:0.4, look:0.8, blink:blinkAt(t,[T2+2,T2+6,T2+10])}};
       const p2 = {{x:1270, y:560, s:1.0, face:-1, noLegs:true, coat:true, breath:t*2.0, mouth:talk(t,T2+1.5,T3), brow:-0.2, look:-0.8, blink:blinkAt(t,[T2+3,T2+7.5])}};
@@ -187,7 +184,6 @@ FILM = {{
       const tb = layer('tbl', cam); drawRoomTable(tb, true);
       comp([['room', cam.b[0]], ['act', 0], ['tbl', 0]]);
     }} else {{
-      // ACT 4: Walking Back Into the Night
       let x = layer('sky', cam, 0.35); streetSky(x, 0.05);
       x = layer('bld', cam, 0.65); streetBuildings(x, 0.05);
       x = layer('gnd', cam); streetGround(x);
@@ -265,7 +261,6 @@ def main():
     total_dur = sum(d for _, d in sent_durs)
     print(f"Total duration: {total_dur:.2f}s")
 
-    # Build cuts aligned to each sentence at 30fps
     cuts = [0]
     acc = 0.0
     for _, d in sent_durs:
@@ -275,7 +270,6 @@ def main():
 
     (film_dir / "film.js").write_text(build_full_film_js(total_dur, cuts), encoding="utf-8")
 
-    # Enable full-length voiceover + SFX in audio_mix.py
     mix_txt = (film_dir / "audio_mix.py").read_text(encoding="utf-8")
     mix_txt = mix_txt.replace("SFX, MUSIC, VOICE = True, False, None", 'SFX, MUSIC, VOICE = True, True, "vo.wav"')
     (film_dir / "audio_mix.py").write_text(mix_txt, encoding="utf-8")
@@ -310,3 +304,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    
