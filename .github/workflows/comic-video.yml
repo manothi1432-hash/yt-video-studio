@@ -1,48 +1,48 @@
-name: 2D Comic Explainer Video
+name: Comic Video
 
 on:
   workflow_dispatch:
     inputs:
       topic:
-        description: 'Enter Topic (e.g. Life in the Stone Age, How Fire Changed Humans)'
+        description: "Video Topic"
         required: true
-        type: string
-      video_type:
-        description: 'Choose Video Format'
+        default: "The Man Who Threw Away Eight Thousand Bitcoin in the Trash"
+      mode:
+        description: "Format (short or long)"
         required: true
-        default: 'long'
+        default: "short"
         type: choice
         options:
-          - long
           - short
+          - long
 
 jobs:
-  build-comic:
+  build-video:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
-      - name: Install FFmpeg, TTS & Playwright
+      - name: Install dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
-          pip install -U edge-tts gTTS playwright google-genai
-          playwright install chromium
+          sudo apt-get update && sudo apt-get install -y ffmpeg || true
+          pip install requests edge-tts gTTS playwright imageio-ffmpeg
+          playwright install chromium --with-deps
 
-      - name: Render 2D Comic Video
+      - name: Render Cozy 2D Vector Video
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TOPIC: ${{ github.event.inputs.topic }}
-          VIDEO_TYPE: ${{ github.event.inputs.video_type }}
+          MODE: ${{ github.event.inputs.mode }}
         run: python render_comic.py
 
-      - name: Upload Comic MP4
+      - name: Upload Video Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: comic_video
-          path: comic_video.mp4
+          name: comic-vector-video
+          path: final_comic_video.mp4
+          
