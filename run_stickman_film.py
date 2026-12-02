@@ -181,7 +181,7 @@ FILM = {{
       const a = layer('act', cam);
       actor(a, 'hero', HERO, p1, cam, 'rgba(255,215,160,0.8)', 1);
       actor(a, 'stranger', STRANGER, p2, cam, 'rgba(180,210,255,0.8)', -1);
-      const tb = layer('tbl', cam); drawRoomTable(tb, true);
+      const tb = layer('tbl', cam); drawRoomTable(tb);
       comp([['room', cam.b[0]], ['act', 0], ['tbl', 0]]);
     }} else {{
       let x = layer('sky', cam, 0.35); streetSky(x, 0.05);
@@ -304,4 +304,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
