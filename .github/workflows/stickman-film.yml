@@ -1,47 +1,34 @@
-name: Stickman Film Engine
+name: Stickman Film Generator
 
 on:
   workflow_dispatch:
     inputs:
       topic:
-        description: "Story / Film Topic"
+        description: "Enter Mystery / Psychology topic for Channel 2"
         required: true
-        default: "The Stranger Who Walked In From the Rain"
-      mode:
-        description: "Format (short or long)"
-        required: true
-        default: "short"
-        type: choice
-        options:
-          - short
-          - long
+        default: "The Mystery of D.B. Cooper Who Vanished Mid-Air"
+        type: string
 
 jobs:
-  build-film:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
       - name: Install dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg || true
-          pip install requests edge-tts gTTS playwright imageio-ffmpeg numpy scipy soundfile
-          playwright install chromium --with-deps
-
-      - name: Build Stickman Film
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          pip install playwright edge-tts
+          playwright install chromium
+      - name: Generate Stickman Mystery Film
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TOPIC: ${{ github.event.inputs.topic }}
-          MODE: ${{ github.event.inputs.mode }}
         run: python run_stickman_film.py
-
-      - name: Upload Video Artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: stickman-film-video
-          path: final_stickman_film.mp4
+          name: stickman-film-mp4
+          path: stickman_film_output.mp4
