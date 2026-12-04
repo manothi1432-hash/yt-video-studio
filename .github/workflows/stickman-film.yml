@@ -1,34 +1,45 @@
-name: Stickman Film Generator
+name: Stickman Story Film
 
 on:
   workflow_dispatch:
     inputs:
       topic:
-        description: "Enter Mystery / Psychology topic for Channel 2"
+        description: 'Video Topic (e.g. Why NASA Stopped Exploring the Deep Ocean)'
         required: true
-        default: "The Mystery of D.B. Cooper Who Vanished Mid-Air"
         type: string
+      video_format:
+        description: 'Format: short (9:16) or long (16:9)'
+        required: true
+        default: 'short'
+        type: choice
+        options:
+          - short
+          - long
 
 jobs:
-  build:
+  build-video:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: '3.11'
+
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-dejavu-core
-          pip install playwright edge-tts
+          pip install edge-tts pillow numpy playwright
           playwright install chromium
-      - name: Generate Stickman Mystery Film
+
+      - name: Generate Stickman Story Video
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TOPIC: ${{ github.event.inputs.topic }}
+          VIDEO_FORMAT: ${{ github.event.inputs.video_format }}
         run: python run_stickman_film.py
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload Video
+        uses: actions/upload-artifact@v4
         with:
-          name: stickman-film-mp4
-          path: stickman_film_output.mp4
+          name: stickman-story-video
+          path: output/*.mp4
